@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "examples/my_first_tracepoint",
     "lttng-ust",
     "lttng-ust-generate",
 ]

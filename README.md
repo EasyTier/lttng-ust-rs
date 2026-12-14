@@ -10,6 +10,25 @@ Due to the nature of LTTNG, this crate is unlikely to work on non-Linux systems 
 I am interested in writing a more general pure-Rust tracing framework but that is
 a much more involved undertaking, and I'd like to get this crate polished first.
 
+## Native dependencies
+
+Building a provider requires a C compiler, libclang, `pkg-config`, and
+LTTng-UST development files (2.13 or newer). For a custom installation,
+set `PKG_CONFIG_PATH` to the directory containing `lttng-ust.pc`.
+
+LTTng-UST 2.16 adds BLOB fields with a media type. Use
+`CTFType::FixedLengthBlob(4, "application/octet-stream")` for `&[u8; 4]`
+or `CTFType::VariableLengthBlob("application/json")` for `&[u8]`.
+Run the example with `cargo run -p my_first_tracepoint --features blobs`.
+
+To record and check the example with `lttng` and `babeltrace2`, run
+`bash examples/my_first_tracepoint/test-trace.sh`. Append `blobs` to
+check both BLOB payloads (requires LTTng-tools and LTTng-UST 2.16+).
+If the provider is built by a library crate and the final binary uses
+lld with section GC, also pass `-C link-arg=-Wl,-z,nostart-stop-gc` when
+linking the binary. Cargo does not propagate build script link arguments
+from dependencies.
+
 ## Basic usage
 Add the following to your `Cargo.toml`:
 

@@ -80,7 +80,7 @@ fn generate_provider_impl<F: Write>(provider: &Provider, outf: &mut F) -> io::Re
             write!(outf, ") {{\n")?;
             write!(
                 outf,
-                "    tracepoint({}, {}, ",
+                "    lttng_ust_tracepoint({}, {}, ",
                 provider.name, instance.name
             )?;
             generate_c_args(&event_class.fields, outf, false)?;

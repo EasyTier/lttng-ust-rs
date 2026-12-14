@@ -11,3 +11,4 @@ repository = "https://github.com/bobtwinkles/lttng-ust-rs/"
 [dependencies]
 bindgen = "0.65"
 cc = "1.0"
+pkg-config = "0.3"

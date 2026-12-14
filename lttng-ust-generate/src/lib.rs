@@ -36,9 +36,10 @@
 //! many lttng-ust events registered.
 //!
 //! Second, we need to create an [event class](::EventClass). An event class describes the
-//! layout of a tracepoint event. Events can have up to 10 different fields. All field names
+//! layout of a tracepoint event. Events can have up to 10 arguments; sequences and
+//! variable-length blobs use two arguments each. All field names
 //! should be unique within the event class. See [CTFType](::CTFType) for a list of all the
-//! types we currently support and how those types map to the `ctf_*` macros from
+//! types we currently support and how those types map to the `lttng_ust_field_*` macros from
 //! `man 3 lttng-ust`. Also important to note is the order of the [`.add_field`](::EventClass::add_field)
 //! calls, since these determine the order of the arguments to the generated tracepoint function.
 //!
@@ -74,6 +75,7 @@
 
 extern crate bindgen;
 extern crate cc;
+extern crate pkg_config;
 
 mod generator;
 
@@ -223,21 +225,21 @@ impl LogLevel {
     fn lttng_level(&self) -> &'static str {
         use LogLevel::*;
         match *self {
-            Emergency => "TRACE_EMERG",
-            Alert => "TRACE_ALERT",
-            Critical => "TRACE_CRIT",
-            Error => "TRACE_ERR",
-            Warning => "TRACE_WARNING",
-            Notice => "TRACE_NOTICE",
-            Info => "TRACE_INFO",
-            DebugSystem => "TRACE_DEBUG_SYSTEM",
-            DebugProgram => "TRACE_DEBUG_PROGRAM",
-            DebugProcess => "TRACE_DEBUG_PROCESS",
-            DebugModule => "TRACE_DEBUG_MODULE",
-            DebugUnit => "TRACE_DEBUG_UNIT",
-            DebugFunction => "TRACE_DEBUG_FUNCTION",
-            DebugLine => "TRACE_DEBUG_LINE",
-            Debug => "TRACE_DEBUG",
+            Emergency => "EMERG",
+            Alert => "ALERT",
+            Critical => "CRIT",
+            Error => "ERR",
+            Warning => "WARNING",
+            Notice => "NOTICE",
+            Info => "INFO",
+            DebugSystem => "DEBUG_SYSTEM",
+            DebugProgram => "DEBUG_PROGRAM",
+            DebugProcess => "DEBUG_PROCESS",
+            DebugModule => "DEBUG_MODULE",
+            DebugUnit => "DEBUG_UNIT",
+            DebugFunction => "DEBUG_FUNCTION",
+            DebugLine => "DEBUG_LINE",
+            Debug => "DEBUG",
         }
     }
 }
@@ -331,72 +333,76 @@ impl CFloatType {
 
 pub enum CTFType {
     /// A standard base-10 integer.
-    /// Maps to `ctf_integer`.
+    /// Maps to `lttng_ust_field_integer`.
     Integer(CIntegerType),
     /// A standard base-10 integer which is available to event filters, but is not persisted to the
     /// event itself.
-    /// Maps to `ctf_integer_nowrite`.
+    /// Maps to `lttng_ust_field_integer_nowrite`.
     IntegerNoWrite(CIntegerType),
     /// Integer to be printed in hex format.
-    /// Maps to `ctf_integer_hex`.
+    /// Maps to `lttng_ust_field_integer_hex`.
     IntegerHex(CIntegerType),
     /// Integer in network (BE) byte order.
-    /// Maps to `ctf_integer_network`.
+    /// Maps to `lttng_ust_field_integer_network`.
     IntegerNetwork(CIntegerType),
     /// Integer in network (BE) byte order, to be printed in hex.
-    /// Maps to `ctf_niteger_network_hex`.
+    /// Maps to `lttng_ust_field_integer_network_hex`.
     IntegerNetworkHex(CIntegerType),
     /// IEEE single- or double- precision float.
-    /// Maps to `ctf_float`.
+    /// Maps to `lttng_ust_field_float`.
     Float(CFloatType),
     /// IEEE single- or double- precision float which is available to event filters,
     /// but is not persisted to the event itself.
-    /// Maps to `ctf_float_nowrite`.
+    /// Maps to `lttng_ust_field_float_nowrite`.
     FloatNoWrite(CFloatType),
     /// A null-terminated string.
     /// Unless you're working with already-terminated `OsStrings`, you probably want to use a
     /// [SequenceText](CTFType::SequenceText) or [ArrayText](CTFType::ArrayText) instead.
-    /// Maps to `ctf_string`.
+    /// Maps to `lttng_ust_field_string`.
     String,
     /// A null-terminated string which is available to event filters, but is not persisted.
     /// Unless you're working with already-terminated `OsStrings`, you probably want to use a
     /// [SequenceTextNoWrite](CTFType::SequenceTextNoWrite) instead.
-    /// Maps to `ctf_string_nowrite`.
+    /// Maps to `lttng_ust_field_string_nowrite`.
     StringNoWrite,
     /// A statically sized array of integers
-    /// Maps to `ctf_array`.
+    /// Maps to `lttng_ust_field_array`.
     Array(CIntegerType, i32),
-    /// A statically sized array of integers
-    /// Maps to `ctf_array_text`.
+    /// Fixed-size text bytes, passed as `&[u8; N]`.
+    /// Maps to `lttng_ust_field_array_text`.
     ArrayText(i32),
     /// A statically sized array of integers which is available to event filters, but is not
     /// persisted.
-    /// Maps to `ctf_array_nowrite`.
+    /// Maps to `lttng_ust_field_array_nowrite`.
     ArrayNoWrite(CIntegerType, i32),
     /* Things to add later: */
     // ArrayNetwork{NoWrite,Hex,NoWriteHex}, ArrayTextNoWrite
     /// Dynamically sized array of integers
-    /// Maps to `ctf_sequence`.
+    /// Maps to `lttng_ust_field_sequence`.
     Sequence(CIntegerType),
     /// A dynamically sized array of integers which is available to event filters, but is not
     /// persisted.
-    /// Maps to `ctf_sequence_nowrite`.
+    /// Maps to `lttng_ust_field_sequence_nowrite`.
     SequenceNoWrite(CIntegerType),
     /* Things to add later */
     // SequenceHex, SequenceHexNoWrite, SequenceNetwork{,NoWrite,Hex,NoWriteHex}
     /// Dynamically-sized array, displayed as text
-    /// Maps to `ctf_sequence_text`.
+    /// Maps to `lttng_ust_field_sequence_text`.
     SequenceText,
     /// Dynamically-sized array, displayed as text, but is not persisted.
-    /// Maps to `ctf_sequence_text_nowrite`.
+    /// Maps to `lttng_ust_field_sequence_text_nowrite`.
     SequenceTextNoWrite,
+    /// Fixed-size bytes and their media type (UST 2.16+). Accepts `&[u8; N]`.
+    FixedLengthBlob(usize, &'static str),
+    /// Variable-size bytes with a media type (UST 2.16+). Accepts `&[u8]`.
+    VariableLengthBlob(&'static str),
     /// Enumeration value.
     /// TODO: some sort of proc-macro skulduggery is probably required here.
-    /// Maps to `ctf_enum`.
+    /// Maps to `lttng_ust_field_enum`.
     Enum,
     /// Enumeration value. that is available to event filters but is not persisted
     /// TODO: some sort of proc-macro skulduggery is probably required here.
-    /// Maps to `ctf_enum_nowrite`.
+    /// Maps to `lttng_ust_field_enum_nowrite`.
     EnumNoWrite,
 }
 
@@ -406,7 +412,8 @@ impl CTFType {
             CTFType::Sequence(_)
             | CTFType::SequenceNoWrite(_)
             | CTFType::SequenceText
-            | CTFType::SequenceTextNoWrite => true,
+            | CTFType::SequenceTextNoWrite
+            | CTFType::VariableLengthBlob(_) => true,
             _ => false,
         }
     }

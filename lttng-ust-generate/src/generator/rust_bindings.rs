@@ -91,11 +91,13 @@ fn rust_type_for(ty: &CTFType) -> String {
 
         Float(f) | FloatNoWrite(f) => f.rust_type().into(),
 
-        String | StringNoWrite => "::std::ffi::CStr".into(),
+        String | StringNoWrite => "&::std::ffi::CStr".into(),
 
         Array(i, l) | ArrayNoWrite(i, l) => format!("&[{}; {}]", i.rust_type(), l),
 
-        ArrayText(_) => "&str".into(),
+        ArrayText(l) => format!("&[u8; {}]", l),
+        FixedLengthBlob(l, _) => format!("&[u8; {}]", l),
+        VariableLengthBlob(_) => "&[u8]".into(),
 
         Sequence(i) | SequenceNoWrite(i) => format!("&[{}]", i.rust_type()),
 
@@ -106,16 +108,11 @@ fn rust_type_for(ty: &CTFType) -> String {
 }
 
 fn c_arg_for_field(base_name: String, field: &Field) -> String {
-    if let CTFType::SequenceText = field.ctf_type {
-        format!(
-            "::std::mem::transmute({0}.as_bytes().as_ptr()), {0}.len()",
-            base_name
-        )
-    } else if field.ctf_type.is_sequence() {
-        base_name.clone() + ", " + &base_name + ".len()"
-    } else if let CTFType::Array(_, _) | CTFType::ArrayNoWrite(_, _) = field.ctf_type {
-        format!("{}.as_ptr()", base_name)
-    } else {
-        base_name
+    use CTFType::*;
+    match field.ctf_type {
+        ty if ty.is_sequence() => format!("{0}.as_ptr().cast(), {0}.len()", base_name),
+        Array(..) | ArrayNoWrite(..) | ArrayText(_) | FixedLengthBlob(..) | String
+        | StringNoWrite => format!("{}.as_ptr().cast()", base_name),
+        _ => base_name,
     }
 }

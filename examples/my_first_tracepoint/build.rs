@@ -1,10 +1,8 @@
-#![feature(nll)]
-
 extern crate lttng_ust_generate as lttng_ust;
 
+use lttng_ust::{CIntegerType, CTFType};
 use std::env;
 use std::path::PathBuf;
-use lttng_ust::{CTFType, CIntegerType};
 
 fn main() {
     // Create a provider name "hello_world"
@@ -18,6 +16,16 @@ fn main() {
 
     // Instantiate that layout to get an actual tracepoint
     ev_class1.instantiate("my_first_tracepoint");
+
+    #[cfg(feature = "blobs")]
+    provider
+        .create_class("binary")
+        .add_field(
+            "id",
+            CTFType::FixedLengthBlob(4, "application/octet-stream"),
+        )
+        .add_field("payload", CTFType::VariableLengthBlob("application/json"))
+        .instantiate("binary_message");
 
     // Generate the tracepoint sources
     let tp_lib = "hello_world_tracepoints";
